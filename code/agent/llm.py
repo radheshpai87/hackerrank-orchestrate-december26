@@ -130,6 +130,18 @@ def _extract_json(text: str) -> str:
     return t[i:j + 1] if i >= 0 and j > i else t
 
 
+def _strip_nullable(x):
+    """Gemini-style "nullable" -> JSON-schema type unions accepted by guided decoding."""
+    if isinstance(x, dict):
+        y = {k: _strip_nullable(v) for k, v in x.items() if k != "nullable"}
+        if x.get("nullable") and isinstance(y.get("type"), str):
+            y["type"] = [y["type"], "null"]
+        return y
+    if isinstance(x, list):
+        return [_strip_nullable(v) for v in x]
+    return x
+
+
 def _compat_call(contents, *, system: str | None, schema: dict | None, temperature: float, timeout_s: int) -> dict:
     import urllib.error
     import urllib.request
@@ -139,7 +151,11 @@ def _compat_call(contents, *, system: str | None, schema: dict | None, temperatu
     body = {"model": COMPAT_MODEL, "temperature": temperature, "max_tokens": int(os.environ.get("OPENAI_COMPAT_MAX_TOKENS", "16000")),
             "messages": [{"role": "system", "content": sys_msg}, {"role": "user", "content": text}]}
     if schema:
-        body["response_format"] = {"type": "json_object"}
+        # schema-constrained decoding (OpenAI-style json_schema); Gemini "nullable" converted to type unions
+        body["response_format"] = {"type": "json_schema", "json_schema": {"name": "output", "schema": _strip_nullable(schema),
+                                                                            "strict": False}}
+    if "nvidia.com" in COMPAT_BASE_URL:
+        body["nvext"] = {"max_thinking_tokens": int(os.environ.get("OPENAI_COMPAT_MAX_THINKING", "4096"))}
     req = urllib.request.Request(f"{COMPAT_BASE_URL}/chat/completions", data=json.dumps(body).encode(), method="POST",
                                  headers={"Authorization": f"Bearer {_compat_key()}", "Content-Type": "application/json"})
     t0 = time.time()
@@ -262,13 +278,13 @@ def _generate_one(contents, *, system: str | None = None, model: str | None = No
     _, has_media = _contents_text(contents)
     compat = PROVIDER == "openai_compat" and not tools and not has_media
     if compat:
-        payload["provider"] = f"openai_compat:{COMPAT_MODEL}"  # never replay answers from another provider
+        payload["provider"] = f"openai_compat:v2:{COMPAT_MODEL}"  # never replay answers from another provider
         model = COMPAT_MODEL
     k = _key(payload)
     if USE_CACHE:
         hit = _cache_get(k)
         if hit is not None:
-            USAGE.add(model, hit["usage"]["input_tokens"], hit["usage"]["output_tokens"], 0.0, cached=True)
+            USAGE.add(hit.get("model") or model, hit["usage"]["input_tokens"], hit["usage"]["output_tokens"], 0.0, cached=True)
             hit["cached"] = True
             return hit
 
@@ -290,7 +306,13 @@ def _generate_one(contents, *, system: str | None = None, model: str | None = No
             try:
                 out = _compat_call(contents, system=system, schema=schema, temperature=temperature, timeout_s=timeout_s)
                 USAGE.add(model, out["usage"]["input_tokens"], out["usage"]["output_tokens"], out["usage"]["latency_s"], cached=False)
-                if USE_CACHE and out["text"]:
+                ok = bool(out["text"])
+                if schema and ok:
+                    try:
+                        json.loads(out["text"])
+                    except json.JSONDecodeError:
+                        ok = False  # never cache an unparseable structured answer
+                if USE_CACHE and ok:
                     _cache_put(k, out)
                 return out
             except Exception as e:  # noqa: BLE001

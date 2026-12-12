@@ -116,7 +116,7 @@ def main(argv=None) -> int:
                     rows[cid], records[cid] = row, rec
                     (trace_dir / f"{cid}.json").write_text(json.dumps(rec, ensure_ascii=False, indent=1, default=str))
                 print(f"[batch {i}/{len(batches)}] {time.time() - t0:.0f}s fallbacks={sum(r['fallback'] for r in records.values())}", file=sys.stderr)
-        need = [{"case_id": c, "plan": r["plan"], "optimizer": r["optimizer"]} for c, r in records.items() if r.get("needs_repair")]
+        need = [{"case_id": c, "plan": r["plan"], "optimizer": r["optimizer"]} for c, r in sorted(records.items(), key=lambda kv: int(kv[0].split("_")[1])) if r.get("needs_repair")]
         if need:
             print(f"narrative repair for {len(need)} cases", file=sys.stderr)
             fixed = batch_agent.repair_narratives(ds, need)
@@ -128,7 +128,7 @@ def main(argv=None) -> int:
                     (trace_dir / f"{c}.json").write_text(json.dumps(records[c], ensure_ascii=False, indent=1, default=str))
         # completeness critic: every ask of the request must be answered; one bounded completion pass for the gaps
         todo = [{"case_id": c, "plan": r["plan"], "optimizer": r["optimizer"], "row": rows[c], "issues": r["completeness_issues"]}
-                for c, r in records.items() if r.get("completeness_issues")]
+                for c, r in sorted(records.items(), key=lambda kv: int(kv[0].split("_")[1])) if r.get("completeness_issues")]
         if todo:
             print(f"completion pass for {len(todo)} cases", file=sys.stderr)
             comps = batch_agent.complete_rows(ds, todo)

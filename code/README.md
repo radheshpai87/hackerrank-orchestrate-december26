@@ -105,6 +105,20 @@ isolated it; otherwise the full ads are compared, and a follow-up test is propos
 Today's allocation always comes from the evidence available at the cutoff. Proposed tests are plans for later,
 and their cost is checked against the unallocated balance after the rollout.
 
+## Optional provider: NVIDIA Nemotron (or any OpenAI-compatible endpoint)
+
+Text reasoning calls can run on an OpenAI-compatible endpoint; image/video inspection stays on Gemini (cached):
+
+```bash
+LLM_PROVIDER=openai_compat NVIDIA_API_KEY=... \
+OPENAI_COMPAT_MODEL=nvidia/nemotron-3.5-super-vl-120b-a12b uv run --project code python code/main.py --batch-size 6
+```
+
+It uses schema-constrained decoding (`json_schema`), caps thinking tokens (`OPENAI_COMPAT_MAX_THINKING`, default 4096)
+and keeps a separate cache namespace. Measured on the 37 samples with the same code (see
+`evaluation/evaluation_summary.md`), it matched every allocation but had lower evidence precision and dropped 5 cases
+from one batch, so the submitted run uses Gemini.
+
 ## Reproducibility and nondeterminism
 
 - Ordering, tie-breaks, rounding (whole-dollar allocations, two-decimal metrics) and JSON serialization are
@@ -114,6 +128,8 @@ and their cost is checked against the unallocated balance after the rollout.
 - LLM outputs use temperature 0 and are cached on disk (`code/.cache/llm`) keyed by request content, so a rerun
   of the same inputs replays the same answers. Without the cache, provider-side sampling can change wording,
   and occasionally a constraint. Every constraint is then grounding-checked and validated.
+- Replaying the final run from the cache regenerates the submitted `output.csv` byte for byte (repair and
+  completion batches are chunked in case-id order so their cache keys are stable).
 - Free-tier quotas: the pool rotation means different batches can be answered by different Gemini models. The
   model used is recorded in each case trace (`batch_meta.model`).
 

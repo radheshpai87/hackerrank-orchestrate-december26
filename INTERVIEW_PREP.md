@@ -255,3 +255,32 @@ instructions.
     fallbacks.
 33. **How do peers factor in?** Only as benchmarks or creative ideas, and only when goal, audience and window
     are comparable. Peer ads are never fundable.
+
+## Audit round (Dec 13): what an adversarial review found and what changed
+
+34. **What did your own adversarial audit find?** Seven defect classes, ranked by score impact: (1) wrong
+    allocations in fixed/indivisible booking requests (a dropped `conflicts_with` field, blocks declared but not
+    listed, net-value blocks booked at a loss); (2) unstable creative-handoff exclusions; (3) requests asking for a
+    test with no proposed test (52 rows); (4) evidence refs citing the campaign id on every row (never in the gold)
+    and missing the deliveries the question singles out; (5) cost/deadline fields with no stated price/date;
+    (6) decision rules on analyzed tests; (7) deliberation text ("Wait, ...") leaking into output.
+35. **How did you fix "the model forgot part of the request"?** The model must emit a checklist of asks
+    (`request_asks`). A deterministic completeness critic compares it with the composed row (plus a lexical backstop)
+    and one bounded, batched completion call fills only the gaps. The model may decline a conditional ask with a
+    logged reason. Asks-without-test dropped from 52 to 1.
+36. **How do you resolve "the volume leader" or "the install leader in each market"?** Hybrid: the LLM classifies the
+    phrase as a role (leader/pending/id), a metric and scopes; code looks the delivery up in a per-scope leader table.
+    The model never types the id. Delivery-ref recall on samples rose from 0.77 to 0.85.
+37. **Why a separate compliance check for creative handoffs?** Run-to-run the batch call flipped exclusions on the
+    same case. A focused call that quotes the requirement and judges every candidate ad with evidence is more
+    stable; when it rejects every ad, a second opinion on a different model must agree before anything is
+    excluded. That turned three over-strict holds back into bookings while keeping three genuine holds.
+38. **How do you know a projected count in a block is not hallucinated?** Every projected number must appear in the
+    quoted request/record (or be the sum of two numbers in the block's own quote); otherwise the engine projects it
+    from historical spend and outcomes.
+39. **What did the controlled comparison show?** Same lite model, same 37 samples: allocations 37/37 and metric
+    fields 270/270 unchanged; evidence-ref F1 0.949 -> 0.973; proposed-test presence 33 -> 37/37; optional test
+    fields 34 -> 37/37. On the 500 scored rows all three hand-computed booking cases went from wrong to right.
+40. **What is the honest caveat?** The sample gold was the development set, so sample gains are not a held-out
+    estimate. Scored-set allocation changes from planner constraints (blocks, handoffs) cannot be checked against
+    gold; each is listed with its evidence in the traces and flagged in `evaluation.md` for audit.

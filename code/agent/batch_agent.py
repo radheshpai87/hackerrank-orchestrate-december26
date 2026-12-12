@@ -567,7 +567,7 @@ def call_batch(ds, case_ids: list[str]) -> tuple[dict, dict]:
     text += f"\n\nReturn exactly one entry in `cases` for each of: {', '.join(case_ids)}."
     parsed, meta = llm.generate_json([types.Content(role="user", parts=[types.Part(text=text)])], schema=BATCH_SCHEMA,
                                      system=BATCH_SYSTEM, cache_tag="batch:v5:" + ",".join(case_ids))
-    out = {c.get("case_id"): c for c in parsed.get("cases", [])}
+    out = {c.get("case_id"): c for c in parsed.get("cases", []) if isinstance(c, dict)}
     return out, {"usage": meta["usage"], "model": meta["model"], "cached": meta.get("cached"), "prompt_chars": len(text)}
 
 
