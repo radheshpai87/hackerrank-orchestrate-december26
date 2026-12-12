@@ -1,0 +1,13 @@
+[project]
+name = "campaign-agent"
+version = "1.0.0"
+description = "Evidence-grounded campaign budget agent for HackerRank Orchestrate December 2026 (Are the Campaigns Working?)"
+requires-python = ">=3.12"
+dependencies = [
+    "google-genai>=3.9.0",
+    "pydantic>=2.14.4",
+    "python-dotenv>=1.2.4",
+]
+
+[tool.uv]
+package = false

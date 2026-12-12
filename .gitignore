@@ -1,0 +1,19 @@
+# local secrets and environments
+.env
+code/.env
+.venv/
+code/.venv/
+__pycache__/
+*.pyc
+# generated submission artifacts / logs / traces (per SUBMISSION.md)
+log.txt
+agent-trace/
+agent-trace.zip
+chat_transcript.zip
+code.zip
+submission-stage/
+output.csv
+code/.cache/
+.prev_run/
+code/traces/
+code/evaluation/*_predictions.csv
